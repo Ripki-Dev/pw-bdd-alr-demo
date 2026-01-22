@@ -1,10 +1,8 @@
 name: Playwright E2E Tests
 
 on:
-  push:
-    branches: [ main, master ]
   pull_request:
-    branches: [ main, master ]
+    branches: [main]
   workflow_dispatch:
     inputs:
       target_env:
@@ -19,13 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
-    # PR/push default dev, manual run bisa pilih
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.target_env || 'dev' }}
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: lts/*
           cache: npm
@@ -36,28 +33,20 @@ jobs:
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps
 
-      - name: Create .env (CI)
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # Create .env from GitHub Secrets (environment-scoped)
-          cat > .env << 'EOF'
-          BASE_URL_DEV=${{ secrets.BASE_URL_DEV }}
-          BASE_URL_STG=${{ secrets.BASE_URL_STG }}
-          BASE_URL_PROD=${{ secrets.BASE_URL_PROD }}
-          EOF
-
-          # Show only keys (safe)
-          echo "Env keys loaded:"
-          cut -d= -f1 .env
-
       - name: Run Playwright tests
-        run: npm run test:${{ github.event_name == 'workflow_dispatch' && inputs.target_env || 'dev' }}
+        env:
+          BASE_URL_DEV: ${{ secrets.BASE_URL_DEV }}
+          BASE_URL_STG: ${{ secrets.BASE_URL_STG }}
+          BASE_URL_PROD: ${{ secrets.BASE_URL_PROD }}
+        run: |
+          TARGET_ENV=${{ github.event_name == 'workflow_dispatch' && inputs.target_env || 'dev' }}
+          echo "Running tests on: $TARGET_ENV"
+          npm run test:$TARGET_ENV
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload Playwright Report
+        uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-${{ github.event_name == 'workflow_dispatch' && inputs.target_env || 'dev' }}
+          name: playwright-report
           path: playwright-report/
           retention-days: 30
